@@ -23,7 +23,8 @@ const dm = (s) => (s ? `${s.slice(8)}/${s.slice(5, 7)}` : '');
 const diaPost = (c) => maisDias(c.semana, DESLOC[c.linha] ?? 0);
 const hoje = () => iso(new Date());
 
-const TOM = { 'A fazer': '', 'A planejar': '', 'A procurar': '', 'Em aberto': 'at', Encerrada: '', Fazendo: 'and', 'Em produção': 'and', 'Em preparo': 'and', 'Em conversa': 'and', Pronto: 'and', Confirmada: 'and', Publicado: 'ok', Feito: 'ok', Realizada: 'ok', Ativa: 'ok', Respondida: 'ok' };
+const SITUACOES = ['Não iniciado', 'Em desenvolvimento', 'Aprovado', 'Publicado'];
+const TOM = { 'Não iniciado': '', 'Em desenvolvimento': 'and', Aprovado: 'apr', 'A planejar': '', 'A procurar': '', 'Em aberto': 'at', Encerrada: '', 'Em preparo': 'and', 'Em conversa': 'and', Confirmada: 'and', Publicado: 'ok', Realizada: 'ok', Ativa: 'ok', Respondida: 'ok' };
 const tag = (s) => `<span class="tag ${TOM[s] ?? ''}">${esc(s)}</span>`;
 const linkSeguro = (u) => (/^https:\/\//i.test(u || '') ? u : '');
 
@@ -35,9 +36,9 @@ const sel = (...o) => ({ tipo: 'sel', op: o });
 const ESQ = {
   conteudos: { nome: 'Conteúdo', um: 'post', titulo: (x) => x.tema, sub: (x) => `${dm(diaPost(x))} · ${x.linha}`, st: 'status', campos: [
     ['tema', 'Tema', { ch: 1, obr: 1 }], ['semana', 'Semana (segunda-feira)', { tipo: 'date', obr: 1 }], ['linha', 'Linha', sel(...LINHAS)],
-    ['status', 'Situação', sel('A fazer', 'Em produção', 'Pronto', 'Publicado')], ['resp', 'Responsável'], ['link', 'Link do post ou da arte', { tipo: 'url', ch: 1 }], ['obs', 'Observações', { tipo: 'area', ch: 1 }]] },
+    ['status', 'Situação', sel(...SITUACOES)], ['resp', 'Responsável'], ['link', 'Link do post ou da arte', { tipo: 'url', ch: 1 }], ['obs', 'Observações', { tipo: 'area', ch: 1 }]] },
   tarefas: { nome: 'Tarefas', um: 'tarefa', titulo: (x) => x.titulo, sub: (x) => `${x.prazo ? 'até ' + dm(x.prazo) : 'sem prazo'} · ${x.grupo}`, st: 'status', campos: [
-    ['titulo', 'Tarefa', { ch: 1, obr: 1 }], ['prazo', 'Prazo', { tipo: 'date' }], ['status', 'Situação', sel('A fazer', 'Fazendo', 'Feito')],
+    ['titulo', 'Tarefa', { ch: 1, obr: 1 }], ['prazo', 'Prazo', { tipo: 'date' }], ['status', 'Situação', sel(...SITUACOES)],
     ['resp', 'Responsável'], ['grupo', 'Grupo', { lista: 1, obr: 1 }], ['obs', 'Observações', { tipo: 'area', ch: 1 }]] },
   parcerias: { nome: 'Parcerias', um: 'parceria', titulo: (x) => x.nome, sub: (x) => x.tipo, st: 'etapa', campos: [
     ['nome', 'Parceiro', { ch: 1, obr: 1 }], ['tipo', 'Para', sel('Ações', 'Conteúdo')], ['etapa', 'Etapa', sel('A procurar', 'Em conversa', 'Ativa', 'Encerrada')],
@@ -49,11 +50,24 @@ const ESQ = {
   campanhas: { nome: 'Campanhas', um: 'campanha', titulo: (x) => x.nome, sub: (x) => `${dm(x.inicio)} a ${dm(x.fim)}`, campos: [
     ['nome', 'Campanha', { ch: 1, obr: 1 }], ['tipo', 'Tipo', sel('Principal', 'Apoio')], ['foco', 'Público'], ['inicio', 'Início', { tipo: 'date', obr: 1 }], ['fim', 'Fim', { tipo: 'date', obr: 1 }],
     ['acao', 'O que será feito', { tipo: 'area', ch: 1 }], ['meta', 'Meta', { ch: 1 }]] },
+  redes: { nome: 'Redes sociais', um: 'perfil', titulo: (x) => x.rede, sub: (x) => x.perfil, campos: [
+    ['rede', 'Rede', sel('Instagram', 'Facebook', 'YouTube', 'LinkedIn')], ['perfil', 'Nome do perfil', { obr: 1 }], ['url', 'Endereço', { tipo: 'url', ch: 1, obr: 1 }]] },
   decisoes: { nome: 'A confirmar', um: 'pergunta', titulo: (x) => x.pergunta, sub: (x) => x.resposta || 'Sem resposta', st: 'status', campos: [
     ['pergunta', 'Pergunta', { tipo: 'area', ch: 1, obr: 1 }], ['resposta', 'Resposta', { tipo: 'area', ch: 1 }], ['status', 'Situação', sel('Em aberto', 'Respondida')]] },
   guia: { nome: 'Guia', um: 'item', titulo: (x) => x.titulo, sub: (x) => x.secao, campos: [
     ['secao', 'Seção', { ch: 1, lista: 1, obr: 1 }], ['titulo', 'Título', { ch: 1, obr: 1 }], ['texto', 'Texto', { tipo: 'area', ch: 1 }]] },
 };
+/* dados gravados por versões anteriores do painel */
+const ANTIGAS = { 'A fazer': 'Não iniciado', Fazendo: 'Em desenvolvimento', 'Em produção': 'Em desenvolvimento', Pronto: 'Aprovado', Feito: 'Publicado' };
+function atualizar(d) {
+  for (const x of [...d.tarefas, ...d.conteudos]) x.status = ANTIGAS[x.status] || x.status;
+  d.redes ??= [
+    { id: 's1', rede: 'Instagram', perfil: '@centrointegrado_jp', url: 'https://www.instagram.com/centrointegrado_jp/' },
+    { id: 's2', rede: 'Facebook', perfil: 'CIJP.joaodepaula', url: 'https://www.facebook.com/CIJP.joaodepaula/' },
+    { id: 's3', rede: 'YouTube', perfil: '@centrointegrado-joaodepaula', url: 'https://www.youtube.com/@centrointegrado-joaodepaula' },
+    { id: 's4', rede: 'LinkedIn', perfil: 'centrointegrado-jp', url: 'https://www.linkedin.com/company/centrointegrado-jp' }];
+  return d;
+}
 /* no modo administrador, os títulos viram botões de edição em qualquer tela */
 const edita = (col, x, t) => (S.admin ? `<button class="ed" data-ed="${col}:${esc(x.id)}" title="Editar">${esc(t)}</button>` : esc(t));
 
@@ -100,9 +114,20 @@ function desenhar() {
   $('#app').innerHTML = `<div class="topo"><p class="marca">Centro Integrado João de Paula<span>Painel do planejamento ${S.dados.ano}</span></p><button class="btn" data-sair>${S.admin ? 'Sair da administração' : 'Sair'}</button></div>
   ${faixa(porMes ? S.mes : -1)}
   <div class="corpo"><nav aria-label="Seções">${Object.entries(TELAS).map(([k, [n]]) => `${k === 'admin' ? '<hr>' : ''}<a href="#${k}" ${k === r ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
-  <main tabindex="-1">${TELAS[r][1]()}</main></div>${barraSalvar()}`;
+  <main tabindex="-1">${TELAS[r][1]()}</main>${redes()}</div>${barraSalvar()}`;
   const at = $('nav a[aria-current]'), nv = $('nav');
   if (nv.scrollWidth > nv.clientWidth) nv.scrollLeft = at.offsetLeft - 16;
+}
+const ICONES = {
+  Instagram: ['#c13584', 'M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077'],
+  Facebook: ['#1664d9', 'M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z'],
+  YouTube: ['#e00000', 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z'],
+  LinkedIn: ['#0a66c2', 'M2 8.5h4.4V22H2zM4.2 2a2.55 2.55 0 1 1 0 5.1 2.55 2.55 0 0 1 0-5.1zM9.2 8.5h4.2v1.85c.6-1.1 2-2.2 4.15-2.2 4.4 0 5.2 2.8 5.2 6.5V22h-4.4v-6.5c0-1.6 0-3.6-2.2-3.6s-2.55 1.7-2.55 3.5V22H9.2z'],
+};
+function redes() {
+  const l = S.dados.redes.filter((x) => ICONES[x.rede] && linkSeguro(x.url));
+  if (!l.length) return '';
+  return `<aside class="redes" aria-label="Redes sociais"><h2>Nossas redes</h2><ul>${l.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer"><svg viewBox="-10 -10 44 44" aria-hidden="true"><rect x="-10" y="-10" width="44" height="44" fill="${ICONES[x.rede][0]}"/><path fill="#fff" d="${ICONES[x.rede][1]}"/></svg><span><b>${esc(x.rede)}</b><span>${esc(x.perfil)}</span></span></a></li>`).join('')}</ul></aside>`;
 }
 function barraSalvar() {
   return sujo() ? `<div class="salvar"><p>Há alterações que a equipe ainda não vê.</p><button class="btn" data-descartar>Descartar</button><button class="btn p" data-publicar ${S.salvando ? 'disabled' : ''}>${S.salvando ? 'Publicando…' : 'Publicar para a equipe'}</button></div>` : '';
@@ -117,7 +142,7 @@ function telaInicio() {
   const ini = `${d.ano}-01-01`;
   const faltam = Math.round((deIso(ini) - deIso(h)) / 864e5);
   const posts = d.conteudos.filter((c) => c.semana === sem).sort((a, b) => diaPost(a).localeCompare(diaPost(b)));
-  const abertas = d.tarefas.filter((t) => t.status !== 'Feito').sort((a, b) => (a.prazo || '9').localeCompare(b.prazo || '9')).slice(0, 6);
+  const abertas = d.tarefas.filter((t) => t.status !== 'Publicado').sort((a, b) => (a.prazo || '9').localeCompare(b.prazo || '9')).slice(0, 6);
   const dec = d.decisoes.filter((x) => x.status === 'Em aberto');
   const marco = d.marcos.find((x) => x.mes >= mesAtual() + 1);
   const claro = tinta(corOk(m.cor)) !== '#ffffff';
@@ -134,10 +159,10 @@ function acompanhamento() {
   const l = S.dados.resultados.filter((r) => cs.some(([k]) => r[k] != null));
   return `<section class="bloco"><header><h2>Resultados mês a mês</h2><a href="#bazar">Ver o bazar</a></header>${l.length ? `<div class="rolar"><table class="num"><thead><tr><th>Mês</th>${cs.map(([, n]) => `<th class="r">${n}</th>`).join('')}</tr></thead><tbody>${l.map((r) => `<tr><td>${MESES[r.mes - 1]}</td>${cs.map(([k]) => `<td class="r">${r[k] == null ? '–' : num(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Os números aparecem aqui quando o primeiro mês for lançado na administração.</p>'}</section>`;
 }
-function listaTarefas(l) {
+function listaTarefas(l, lancar) {
   if (!l.length) return '<p class="vazio">Nenhuma tarefa aqui.</p>';
   const h = hoje();
-  return `<ul class="lista">${l.map((t) => { const at = t.prazo && t.prazo < h && t.status !== 'Feito'; return `<li><span>${edita('tarefas', t, t.titulo)}</span><span class="sub">${t.prazo ? 'até ' + dm(t.prazo) : 'sem prazo'} · ${esc(t.grupo)} · ${t.resp ? esc(t.resp) : 'sem responsável'}</span>${at ? '<span class="tag at">Atrasada</span>' : tag(t.status)}</li>`; }).join('')}</ul>`;
+  return `<ul class="lista">${l.map((t) => { const at = t.prazo && t.prazo < h && t.status !== 'Publicado'; return `<li><span>${edita('tarefas', t, t.titulo)}</span><span class="sub">${t.prazo ? 'até ' + dm(t.prazo) : 'sem prazo'} · ${esc(t.grupo)} · ${t.resp ? esc(t.resp) : 'sem responsável'}${at ? ' · <strong>atrasada</strong>' : ''}</span>${lancar ? '' : tag(t.status)}${lancar ? `<div class="lanca"><select data-lanca="status:${esc(t.id)}" aria-label="Situação de ${esc(t.titulo)}">${SITUACOES.map((o) => `<option ${o === t.status ? 'selected' : ''}>${o}</option>`).join('')}</select><textarea data-lanca="obs:${esc(t.id)}" rows="1" aria-label="Observações de ${esc(t.titulo)}" placeholder="Observações">${esc(t.obs)}</textarea></div>` : t.obs ? `<p class="obs">${esc(t.obs)}</p>` : ''}</li>`; }).join('')}</ul>`;
 }
 const opcoes = (l, v, todos) => `<option value="">${todos}</option>${l.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}`;
 
@@ -148,7 +173,7 @@ function telaConteudo() {
   const vis = doMes.filter((c) => (!f.linha || c.linha === f.linha) && (!f.status || c.status === f.status));
   const semanas = [...new Set(vis.map((c) => c.semana))].sort();
   return `${cab(`Conteúdo de ${MESES[S.mes].toLowerCase()}`, `${esc(m.campanha)}: ${esc(m.causa.toLowerCase())}. ${pub} de ${doMes.length} posts publicados. Escolha outro mês na faixa de cores.`, S.admin ? '<button class="btn" data-novo="conteudos">Novo post</button>' : '')}
-  <div class="filtros"><label class="campo"><span>Linha</span><select data-f="linha">${opcoes(LINHAS, f.linha, 'Todas')}</select></label><label class="campo"><span>Situação</span><select data-f="status">${opcoes(['A fazer', 'Em produção', 'Pronto', 'Publicado'], f.status, 'Todas')}</select></label></div>
+  <div class="filtros"><label class="campo"><span>Linha</span><select data-f="linha">${opcoes(LINHAS, f.linha, 'Todas')}</select></label><label class="campo"><span>Situação</span><select data-f="status">${opcoes(SITUACOES, f.status, 'Todas')}</select></label></div>
   <section class="bloco">${semanas.length ? semanas.map((s) => `<div class="semana ${s === sa ? 'agora' : ''}"><div class="dia">${dm(s)}<span>${s === sa ? (hoje() < s ? 'próxima' : 'esta semana') : 'semana'}</span></div>${LINHAS.filter((l) => !f.linha || l === f.linha).map((l) => vis.filter((c) => c.semana === s && c.linha === l).map((c) => `<article class="post"><span class="l">${esc(c.linha)}, ${DIAS[deIso(diaPost(c)).getDay()]} ${dm(diaPost(c))}</span><h3>${edita('conteudos', c, c.tema)}</h3>${tag(c.status)}${c.resp ? `<span class="l">${esc(c.resp)}</span>` : ''}${linkSeguro(c.link) ? `<a href="${esc(c.link)}" target="_blank" rel="noopener noreferrer">Abrir link</a>` : ''}${c.obs ? `<span class="l">${esc(c.obs)}</span>` : ''}</article>`).join('')).join('')}</div>`).join('') : '<p class="vazio">Nenhum post com esses filtros neste mês.</p>'}</section>
   <p class="sub">Orientações de saúde, direitos e documentos precisam de revisão de um profissional antes de publicar.</p>`;
 }
@@ -165,11 +190,11 @@ function telaMeses() {
 function telaTarefas() {
   const d = S.dados, gs = [...new Set(d.tarefas.map((t) => t.grupo))];
   const l = d.tarefas.filter((t) => (!S.tGrupo || t.grupo === S.tGrupo) && (!S.tStatus || t.status === S.tStatus)).sort((a, b) => (a.prazo || '9').localeCompare(b.prazo || '9'));
-  const feitas = d.tarefas.filter((t) => t.status === 'Feito').length;
+  const feitas = d.tarefas.filter((t) => t.status === 'Publicado').length;
   const chaves = [...new Set(l.map((t) => (t.prazo || '').slice(0, 7)))];
-  return `${cab('Tarefas', `${feitas} de ${d.tarefas.length} concluídas.`, S.admin ? '<button class="btn" data-novo="tarefas">Nova tarefa</button>' : '')}
-  <div class="filtros"><label class="campo"><span>Grupo</span><select data-t="tGrupo">${opcoes(gs, S.tGrupo, 'Todos')}</select></label><label class="campo"><span>Situação</span><select data-t="tStatus">${opcoes(['A fazer', 'Fazendo', 'Feito'], S.tStatus, 'Todas')}</select></label></div>
-  ${chaves.map((k) => `<section class="bloco"><header><h2>${k ? MESES[Number(k.slice(5)) - 1] + (k.slice(0, 4) !== String(d.ano) ? ' de ' + k.slice(0, 4) : '') : 'Sem prazo'}</h2></header>${listaTarefas(l.filter((t) => (t.prazo || '').slice(0, 7) === k))}</section>`).join('') || '<p class="vazio">Nenhuma tarefa com esses filtros.</p>'}`;
+  return `${cab('Tarefas', `${feitas} de ${d.tarefas.length} publicadas.${S.admin ? ' Mude a situação e escreva observações direto na lista.' : ''}`, S.admin ? '<button class="btn" data-novo="tarefas">Nova tarefa</button>' : '')}
+  <div class="filtros"><label class="campo"><span>Grupo</span><select data-t="tGrupo">${opcoes(gs, S.tGrupo, 'Todos')}</select></label><label class="campo"><span>Situação</span><select data-t="tStatus">${opcoes(SITUACOES, S.tStatus, 'Todas')}</select></label></div>
+  ${chaves.map((k) => `<section class="bloco"><header><h2>${k ? MESES[Number(k.slice(5)) - 1] + (k.slice(0, 4) !== String(d.ano) ? ' de ' + k.slice(0, 4) : '') : 'Sem prazo'}</h2></header>${listaTarefas(l.filter((t) => (t.prazo || '').slice(0, 7) === k), Boolean(S.admin))}</section>`).join('') || '<p class="vazio">Nenhuma tarefa com esses filtros.</p>'}`;
 }
 function telaParcerias() {
   const d = S.dados, a = d.parcerias.filter((p) => p.etapa === 'Ativa');
@@ -300,7 +325,7 @@ async function entrarAdmin(token) {
   if (!pode) throw new gh.ErroGitHub(403, 'Este token não tem permissão para gravar neste repositório.');
   const { sha, pacote } = await gh.ler(token);
   let dados;
-  try { dados = await decifrar(pacote, S.senha); } catch { throw new Error('A senha da equipe mudou. Saia do painel e entre com a senha nova.'); }
+  try { dados = atualizar(await decifrar(pacote, S.senha)); } catch { throw new Error('A senha da equipe mudou. Saia do painel e entre com a senha nova.'); }
   S.admin = { token, sha }; S.dados = dados; S.original = JSON.stringify(dados);
 }
 
@@ -332,7 +357,8 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('change', (ev) => {
   const d = ev.target.dataset, v = ev.target.value;
   const n = () => { const x = numero(v); if (Number.isNaN(x)) { aviso('Use só números, como 53.302,50.', true); redesenhar(); } return x; };
-  if (d.f) { S.filtro[d.f] = v; redesenhar(); }
+  if (d.lanca?.startsWith('status:')) { S.dados.tarefas.find((t) => t.id === d.lanca.slice(7)).status = v; redesenhar(); }
+  else if (d.f) { S.filtro[d.f] = v; redesenhar(); }
   else if (d.t) { S[d.t] = v; redesenhar(); }
   else if (d.fechado) { S.dados.historico[d.fechado].estimativa = !ev.target.checked; atualizaBarra(); }
   else if (d.res || d.meta || d.marco || d.hist) {
@@ -348,6 +374,8 @@ document.addEventListener('change', (ev) => {
 /* troca só a barra, para não tirar o foco de quem está digitando */
 function atualizaBarra() { $('.salvar')?.remove(); $('#app').insertAdjacentHTML('beforeend', barraSalvar()); }
 document.addEventListener('input', (ev) => {
+  const lan = ev.target.dataset.lanca;
+  if (lan?.startsWith('obs:')) { S.dados.tarefas.find((t) => t.id === lan.slice(4)).obs = ev.target.value; atualizaBarra(); return; }
   if (!('busca' in ev.target.dataset)) return;
   S.busca = ev.target.value; const q = S.busca.toLowerCase();
   $('#res-lista').innerHTML = itensLista(S.aba, S.dados[S.aba].filter((x) => !q || JSON.stringify(Object.values(x)).toLowerCase().includes(q)));
@@ -389,7 +417,7 @@ function porta() {
 async function abrirPainel(senha) {
   let pac;
   try { const r = await fetch(`data/plano.enc.json?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw 0; pac = await r.json(); } catch { throw new Error('Não foi possível carregar os dados. Confira a internet e recarregue a página.'); }
-  S.dados = await decifrar(pac, senha); S.senha = normalizar(senha); S.mes = mesAtual();
+  S.dados = atualizar(await decifrar(pac, senha)); S.senha = normalizar(senha); S.mes = mesAtual();
 }
 (async () => {
   if (!globalThis.crypto?.subtle) { $('#app').innerHTML = '<p class="carregando">Abra o painel pelo endereço que começa com https://</p>'; return; }
