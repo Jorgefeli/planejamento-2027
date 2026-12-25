@@ -1,6 +1,7 @@
 import { cifrar, decifrar, normalizar } from './cofre.js';
 import * as gh from './github.js';
 import { CONFIG } from './config.js';
+import { Equipe } from './equipe.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -28,7 +29,10 @@ const TOM = { 'Não iniciado': '', 'Em desenvolvimento': 'and', Aprovado: 'apr',
 const tag = (s) => `<span class="tag ${TOM[s] ?? ''}">${esc(s)}</span>`;
 const linkSeguro = (u) => (/^https:\/\//i.test(u || '') ? u : '');
 
-const S = { dados: null, senha: '', admin: null, original: '', mes: 0, filtro: { linha: '', status: '' }, tGrupo: '', tStatus: '', aba: 'resultados', busca: '', salvando: false };
+const S = { equipe: null, nome: localStorage.getItem('painel27.nome') || '', dados: null, senha: '', admin: null, original: '', mes: 0, filtro: { linha: '', status: '' }, tGrupo: '', tStatus: '', aba: 'resultados', busca: '', salvando: false };
+/* lista já com o que a equipe preencheu por cima do plano */
+const lista = (col) => (S.equipe && (col === 'tarefas' || col === 'conteudos') ? S.dados[col].map((x) => S.equipe.de(x)) : S.dados[col]);
+const podeLancar = () => Boolean(S.equipe || S.admin);
 const sujo = () => Boolean(S.admin) && JSON.stringify(S.dados) !== S.original;
 
 /* ---------- campos editáveis ---------- */
@@ -81,7 +85,7 @@ function metaMes(i) {
 function placar() {
   const d = S.dados;
   return { usuarios: soma(d.resultados, 'usuarios'), visitantes: soma(d.resultados, 'visitantes'), bazar: soma(d.resultados, 'bazar'),
-    posts: d.conteudos.filter((c) => c.status === 'Publicado').length, parcerias: d.parcerias.filter((p) => p.etapa === 'Ativa').length,
+    posts: lista('conteudos').filter((c) => c.status === 'Publicado').length, parcerias: d.parcerias.filter((p) => p.etapa === 'Ativa').length,
     ativacoes: d.meses.filter((m) => m.status === 'Realizada').length };
 }
 function tinta(hex) {
@@ -141,8 +145,8 @@ function telaInicio() {
   const d = S.dados, p = placar(), m = d.meses[S.mes], sem = semanaAtual(), h = hoje();
   const ini = `${d.ano}-01-01`;
   const faltam = Math.round((deIso(ini) - deIso(h)) / 864e5);
-  const posts = d.conteudos.filter((c) => c.semana === sem).sort((a, b) => diaPost(a).localeCompare(diaPost(b)));
-  const abertas = d.tarefas.filter((t) => t.status !== 'Publicado').sort((a, b) => (a.prazo || '9').localeCompare(b.prazo || '9')).slice(0, 6);
+  const posts = lista('conteudos').filter((c) => c.semana === sem).sort((a, b) => diaPost(a).localeCompare(diaPost(b)));
+  const abertas = lista('tarefas').filter((t) => t.status !== 'Publicado').sort((a, b) => (a.prazo || '9').localeCompare(b.prazo || '9')).slice(0, 6);
   const dec = d.decisoes.filter((x) => x.status === 'Em aberto');
   const marco = d.marcos.find((x) => x.mes >= mesAtual() + 1);
   const claro = tinta(corOk(m.cor)) !== '#ffffff';
@@ -159,22 +163,32 @@ function acompanhamento() {
   const l = S.dados.resultados.filter((r) => cs.some(([k]) => r[k] != null));
   return `<section class="bloco"><header><h2>Resultados mês a mês</h2><a href="#bazar">Ver o bazar</a></header>${l.length ? `<div class="rolar"><table class="num"><thead><tr><th>Mês</th>${cs.map(([, n]) => `<th class="r">${n}</th>`).join('')}</tr></thead><tbody>${l.map((r) => `<tr><td>${MESES[r.mes - 1]}</td>${cs.map(([k]) => `<td class="r">${r[k] == null ? '–' : num(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Os números aparecem aqui quando o primeiro mês for lançado na administração.</p>'}</section>`;
 }
+function lancamento(col, x, nome) {
+  return `<div class="lanca"><select data-lanca="${col}:${esc(x.id)}:status" aria-label="Situação de ${esc(nome)}">${SITUACOES.map((o) => `<option ${o === x.status ? 'selected' : ''}>${o}</option>`).join('')}</select><textarea data-lanca="${col}:${esc(x.id)}:obs" rows="1" aria-label="Observações de ${esc(nome)}" placeholder="Observações">${esc(x.obs)}</textarea></div>`;
+}
+const quem = (x) => (x.em ? `<span class="quem">${x.por ? esc(x.por) + ', ' : 'Atualizado em '}${new Date(x.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>` : '');
+const seuNome = () => (S.equipe ? `<label class="campo"><span>Seu nome</span><input data-nome maxlength="40" autocomplete="name" value="${esc(S.nome)}" placeholder="Para a equipe saber quem atualizou"></label><p id="estado" role="status">${esc(S.equipe.estado)}</p>` : '');
+function lancar(chave, v) {
+  const [col, id, campo] = chave.split(':');
+  if (S.equipe) S.equipe.anotar(id, { [campo]: v }, S.nome);
+  else { S.dados[col].find((t) => t.id === id)[campo] = v; atualizaBarra(); }
+}
 function listaTarefas(l, lancar) {
   if (!l.length) return '<p class="vazio">Nenhuma tarefa aqui.</p>';
   const h = hoje();
-  return `<ul class="lista">${l.map((t) => { const at = t.prazo && t.prazo < h && t.status !== 'Publicado'; return `<li><span>${edita('tarefas', t, t.titulo)}</span><span class="sub">${t.prazo ? 'até ' + dm(t.prazo) : 'sem prazo'} · ${esc(t.grupo)} · ${t.resp ? esc(t.resp) : 'sem responsável'}${at ? ' · <strong>atrasada</strong>' : ''}</span>${lancar ? '' : tag(t.status)}${lancar ? `<div class="lanca"><select data-lanca="status:${esc(t.id)}" aria-label="Situação de ${esc(t.titulo)}">${SITUACOES.map((o) => `<option ${o === t.status ? 'selected' : ''}>${o}</option>`).join('')}</select><textarea data-lanca="obs:${esc(t.id)}" rows="1" aria-label="Observações de ${esc(t.titulo)}" placeholder="Observações">${esc(t.obs)}</textarea></div>` : t.obs ? `<p class="obs">${esc(t.obs)}</p>` : ''}</li>`; }).join('')}</ul>`;
+  return `<ul class="lista">${l.map((t) => { const at = t.prazo && t.prazo < h && t.status !== 'Publicado'; return `<li><span>${edita('tarefas', t, t.titulo)}</span><span class="sub">${t.prazo ? 'até ' + dm(t.prazo) : 'sem prazo'} · ${esc(t.grupo)} · ${t.resp ? esc(t.resp) : 'sem responsável'}${at ? ' · <strong>atrasada</strong>' : ''}</span>${lancar ? '' : tag(t.status)}${lancar ? lancamento('tarefas', t, t.titulo) : t.obs ? `<p class="obs">${esc(t.obs)}</p>` : ''}${quem(t)}</li>`; }).join('')}</ul>`;
 }
 const opcoes = (l, v, todos) => `<option value="">${todos}</option>${l.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}`;
 
 function telaConteudo() {
   const d = S.dados, m = d.meses[S.mes], f = S.filtro, sa = semanaAtual();
-  const doMes = d.conteudos.filter((c) => Number(c.semana.slice(5, 7)) - 1 === S.mes);
+  const doMes = lista('conteudos').filter((c) => Number(c.semana.slice(5, 7)) - 1 === S.mes);
   const pub = doMes.filter((c) => c.status === 'Publicado').length;
   const vis = doMes.filter((c) => (!f.linha || c.linha === f.linha) && (!f.status || c.status === f.status));
   const semanas = [...new Set(vis.map((c) => c.semana))].sort();
   return `${cab(`Conteúdo de ${MESES[S.mes].toLowerCase()}`, `${esc(m.campanha)}: ${esc(m.causa.toLowerCase())}. ${pub} de ${doMes.length} posts publicados. Escolha outro mês na faixa de cores.`, S.admin ? '<button class="btn" data-novo="conteudos">Novo post</button>' : '')}
-  <div class="filtros"><label class="campo"><span>Linha</span><select data-f="linha">${opcoes(LINHAS, f.linha, 'Todas')}</select></label><label class="campo"><span>Situação</span><select data-f="status">${opcoes(SITUACOES, f.status, 'Todas')}</select></label></div>
-  <section class="bloco">${semanas.length ? semanas.map((s) => `<div class="semana ${s === sa ? 'agora' : ''}"><div class="dia">${dm(s)}<span>${s === sa ? (hoje() < s ? 'próxima' : 'esta semana') : 'semana'}</span></div>${LINHAS.filter((l) => !f.linha || l === f.linha).map((l) => vis.filter((c) => c.semana === s && c.linha === l).map((c) => `<article class="post"><span class="l">${esc(c.linha)}, ${DIAS[deIso(diaPost(c)).getDay()]} ${dm(diaPost(c))}</span><h3>${edita('conteudos', c, c.tema)}</h3>${tag(c.status)}${c.resp ? `<span class="l">${esc(c.resp)}</span>` : ''}${linkSeguro(c.link) ? `<a href="${esc(c.link)}" target="_blank" rel="noopener noreferrer">Abrir link</a>` : ''}${c.obs ? `<span class="l">${esc(c.obs)}</span>` : ''}</article>`).join('')).join('')}</div>`).join('') : '<p class="vazio">Nenhum post com esses filtros neste mês.</p>'}</section>
+  <div class="filtros"><label class="campo"><span>Linha</span><select data-f="linha">${opcoes(LINHAS, f.linha, 'Todas')}</select></label><label class="campo"><span>Situação</span><select data-f="status">${opcoes(SITUACOES, f.status, 'Todas')}</select></label>${seuNome()}</div>
+  <section class="bloco">${semanas.length ? semanas.map((s) => `<div class="semana ${s === sa ? 'agora' : ''}"><div class="dia">${dm(s)}<span>${s === sa ? (hoje() < s ? 'próxima' : 'esta semana') : 'semana'}</span></div>${LINHAS.filter((l) => !f.linha || l === f.linha).map((l) => vis.filter((c) => c.semana === s && c.linha === l).map((c) => `<article class="post"><span class="l">${esc(c.linha)}, ${DIAS[deIso(diaPost(c)).getDay()]} ${dm(diaPost(c))}</span><h3>${edita('conteudos', c, c.tema)}</h3>${podeLancar() ? '' : tag(c.status)}${c.resp ? `<span class="l">${esc(c.resp)}</span>` : ''}${linkSeguro(c.link) ? `<a href="${esc(c.link)}" target="_blank" rel="noopener noreferrer">Abrir link</a>` : ''}${podeLancar() ? lancamento('conteudos', c, c.tema) : c.obs ? `<span class="l">${esc(c.obs)}</span>` : ''}${quem(c)}</article>`).join('')).join('')}</div>`).join('') : '<p class="vazio">Nenhum post com esses filtros neste mês.</p>'}</section>
   <p class="sub">Orientações de saúde, direitos e documentos precisam de revisão de um profissional antes de publicar.</p>`;
 }
 function telaMeses() {
@@ -188,13 +202,13 @@ function telaMeses() {
   <div class="grade">${d.meses.map((m) => `<article class="ficha" style="${corMes(m)}"><div class="c">${edita('meses', m, m.campanha)}</div><div class="t"><p class="sub">${esc(m.causa)}</p><h3>${esc(m.ativacao)}</h3><p>${esc(m.descricao)}</p><dl class="def"><dt>Onde</dt><dd>${esc(m.onde)}</dd><dt>Parceiro</dt><dd>${esc(m.parceiro)}</dd><dt>Data</dt><dd>${m.data ? dm(m.data) : 'a definir'}</dd>${m.resp ? `<dt>Responsável</dt><dd>${esc(m.resp)}</dd>` : ''}${m.participantes != null ? `<dt>Participantes</dt><dd>${num(m.participantes)}</dd>` : ''}<dt>No mês</dt><dd>${esc(m.tambem)}</dd></dl>${tag(m.status)}</div></article>`).join('')}</div>`;
 }
 function telaTarefas() {
-  const d = S.dados, gs = [...new Set(d.tarefas.map((t) => t.grupo))];
-  const l = d.tarefas.filter((t) => (!S.tGrupo || t.grupo === S.tGrupo) && (!S.tStatus || t.status === S.tStatus)).sort((a, b) => (a.prazo || '9').localeCompare(b.prazo || '9'));
-  const feitas = d.tarefas.filter((t) => t.status === 'Publicado').length;
+  const d = S.dados, gs = [...new Set(lista('tarefas').map((t) => t.grupo))];
+  const l = lista('tarefas').filter((t) => (!S.tGrupo || t.grupo === S.tGrupo) && (!S.tStatus || t.status === S.tStatus)).sort((a, b) => (a.prazo || '9').localeCompare(b.prazo || '9'));
+  const feitas = lista('tarefas').filter((t) => t.status === 'Publicado').length;
   const chaves = [...new Set(l.map((t) => (t.prazo || '').slice(0, 7)))];
-  return `${cab('Tarefas', `${feitas} de ${d.tarefas.length} publicadas.${S.admin ? ' Mude a situação e escreva observações direto na lista.' : ''}`, S.admin ? '<button class="btn" data-novo="tarefas">Nova tarefa</button>' : '')}
-  <div class="filtros"><label class="campo"><span>Grupo</span><select data-t="tGrupo">${opcoes(gs, S.tGrupo, 'Todos')}</select></label><label class="campo"><span>Situação</span><select data-t="tStatus">${opcoes(SITUACOES, S.tStatus, 'Todas')}</select></label></div>
-  ${chaves.map((k) => `<section class="bloco"><header><h2>${k ? MESES[Number(k.slice(5)) - 1] + (k.slice(0, 4) !== String(d.ano) ? ' de ' + k.slice(0, 4) : '') : 'Sem prazo'}</h2></header>${listaTarefas(l.filter((t) => (t.prazo || '').slice(0, 7) === k), Boolean(S.admin))}</section>`).join('') || '<p class="vazio">Nenhuma tarefa com esses filtros.</p>'}`;
+  return `${cab('Tarefas', `${feitas} de ${d.tarefas.length} publicadas.${S.equipe ? ' Mude a situação e escreva observações na lista. Tudo é salvo sozinho.' : S.admin ? ' Mude a situação e escreva observações direto na lista.' : ''}`, S.admin ? '<button class="btn" data-novo="tarefas">Nova tarefa</button>' : '')}
+  <div class="filtros"><label class="campo"><span>Grupo</span><select data-t="tGrupo">${opcoes(gs, S.tGrupo, 'Todos')}</select></label><label class="campo"><span>Situação</span><select data-t="tStatus">${opcoes(SITUACOES, S.tStatus, 'Todas')}</select></label>${seuNome()}</div>
+  ${chaves.map((k) => `<section class="bloco"><header><h2>${k ? MESES[Number(k.slice(5)) - 1] + (k.slice(0, 4) !== String(d.ano) ? ' de ' + k.slice(0, 4) : '') : 'Sem prazo'}</h2></header>${listaTarefas(l.filter((t) => (t.prazo || '').slice(0, 7) === k), podeLancar())}</section>`).join('') || '<p class="vazio">Nenhuma tarefa com esses filtros.</p>'}`;
 }
 function telaParcerias() {
   const d = S.dados, a = d.parcerias.filter((p) => p.etapa === 'Ativa');
@@ -231,9 +245,9 @@ function telaAdmin() {
     <section class="bloco"><form id="f-token" class="campo" style="gap:1rem;max-width:520px"><label class="campo"><span>Token do GitHub</span><input type="password" name="token" autocomplete="off" required placeholder="github_pat_…"></label><label class="marcar"><input type="checkbox" name="lembrar"> Lembrar neste computador (só em computador de uso pessoal)</label><p class="erro" role="alert"></p><div><button class="btn p">Entrar na administração</button></div></form></section>
     <section class="bloco"><header><h2>Como criar o token</h2></header><ol class="passos"><li>Abra a <a href="${novo}" target="_blank" rel="noopener noreferrer">página de novo token do GitHub</a> com a conta ${esc(CONFIG.dono)}.</li><li>Dê um nome, como “Painel 2027”, e escolha a validade.</li><li>Em “Repository access”, marque “Only select repositories” e escolha <strong>${esc(CONFIG.repositorio)}</strong>.</li><li>Em “Permissions”, adicione “Contents” com acesso “Read and write”.</li><li>Gere o token, copie e cole aqui.</li></ol></section>`;
   }
-  const abas = { resultados: 'Resultados do mês', metas: 'Metas', ...Object.fromEntries(Object.entries(ESQ).map(([k, e]) => [k, e.nome])), ajustes: 'Senha e cópia' };
+  const abas = { resultados: 'Resultados do mês', metas: 'Metas', ...Object.fromEntries(Object.entries(ESQ).map(([k, e]) => [k, e.nome])), equipe: 'Acesso da equipe', ajustes: 'Senha e cópia' };
   const u = S.dados.atualizadoEm ? new Date(S.dados.atualizadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
-  return `${cab('Administração', `Última publicação: ${esc(u)}. As mudanças só chegam à equipe depois de publicar.`)}<div class="abas" role="group" aria-label="O que editar">${Object.entries(abas).map(([k, n]) => `<button data-aba="${k}" aria-pressed="${S.aba === k}">${n}</button>`).join('')}</div>${S.aba === 'resultados' ? admResultados() : S.aba === 'metas' ? admMetas() : S.aba === 'ajustes' ? admAjustes() : admLista(S.aba)}`;
+  return `${cab('Administração', `Última publicação: ${esc(u)}. As mudanças só chegam à equipe depois de publicar.`)}<div class="abas" role="group" aria-label="O que editar">${Object.entries(abas).map(([k, n]) => `<button data-aba="${k}" aria-pressed="${S.aba === k}">${n}</button>`).join('')}</div>${S.aba === 'resultados' ? admResultados() : S.aba === 'metas' ? admMetas() : S.aba === 'equipe' ? admEquipe() : S.aba === 'ajustes' ? admAjustes() : admLista(S.aba)}`;
 }
 const COLS = [['bazar', 'Bazar (R$)'], ['metaBazar', 'Meta do bazar (R$)'], ['usuarios', 'Novos usuários'], ['visitantes', 'Visitantes'], ['presenca', 'Presença média'], ['mensagens', 'Mensagens no Instagram']];
 function admResultados() {
@@ -247,10 +261,21 @@ function admMetas() {
 }
 function admLista(col) {
   const e = ESQ[col], q = S.busca.toLowerCase();
-  const l = S.dados[col].filter((x) => !q || JSON.stringify(Object.values(x)).toLowerCase().includes(q));
+  const l = lista(col).filter((x) => !q || JSON.stringify(Object.values(x)).toLowerCase().includes(q));
   return `<div class="filtros"><label class="campo" style="flex:1 1 240px"><span>Buscar</span><input type="search" data-busca value="${esc(S.busca)}"></label>${e.fixo ? '' : `<button class="btn" data-novo="${col}">Adicionar ${e.um}</button>`}</div><section class="bloco" id="res-lista">${itensLista(col, l)}</section>`;
 }
 const itensLista = (col, l) => (l.length ? `<ul class="lista">${l.map((x) => `<li><span>${edita(col, x, ESQ[col].titulo(x))}</span><span class="sub">${esc(ESQ[col].sub(x))}</span>${ESQ[col].st ? tag(x[ESQ[col].st]) : ''}</li>`).join('')}</ul>` : '<p class="vazio">Nada encontrado.</p>');
+function admEquipe() {
+  const r = CONFIG.equipe.repositorio;
+  const repo = `https://github.com/new?name=${r}&visibility=private&description=${encodeURIComponent('Preenchimento da equipe no Painel 2027')}`;
+  const tok = `https://github.com/settings/personal-access-tokens/new?name=${encodeURIComponent('Painel 2027 equipe')}&target_name=${CONFIG.dono}&expires_in=366&contents=write`;
+  const ligado = Boolean(S.dados.equipe);
+  return `<section class="bloco"><header><h2>${ligado ? 'A equipe já pode preencher' : 'Deixar a equipe preencher'}</h2></header><p style="margin-bottom:1rem">Quem abre o painel com a senha ${ligado ? 'muda' : 'passa a mudar'} a situação e as observações das tarefas e dos posts, sem token. Metas, bazar e o resto do plano continuam só com você.</p>
+  ${ligado ? '<button class="btn perigo" data-desligar>Desligar o preenchimento da equipe</button>' : ''}</section>
+  <section class="bloco"><header><h2>${ligado ? 'Trocar o token da equipe' : 'Como liberar'}</h2></header><ol class="passos">${ligado ? '' : `<li><a href="${repo}" target="_blank" rel="noopener noreferrer">Crie o repositório ${r}</a>. A página já abre preenchida: confira se está “Private” e confirme.</li>`}<li><a href="${tok}" target="_blank" rel="noopener noreferrer">Crie o token da equipe</a>. Em “Repository access”, marque “Only select repositories” e escolha só <strong>${r}</strong>. O resto já vem preenchido.</li><li>Copie o token, cole aqui e clique em Liberar.</li></ol>
+  <form id="f-equipe" class="campo" style="gap:1rem;max-width:520px;margin-top:1.25rem"><label class="campo"><span>Token da equipe</span><input type="password" name="token" autocomplete="off" required placeholder="github_pat_…"></label><p class="erro" role="alert"></p><div><button class="btn p">${ligado ? 'Trocar o token' : 'Liberar para a equipe'}</button></div></form>
+  <p class="sub" style="margin-top:1rem">O token fica guardado junto do plano, criptografado com a senha. Por isso, não use aqui o seu token de administrador. Se alguém sair da equipe, troque a senha, apague este token no GitHub e crie outro. O token vence em um ano.</p></section>`;
+}
 function admAjustes() {
   return `<section class="bloco"><header><h2>Trocar a senha da equipe</h2></header><form id="f-senha" class="campo" style="gap:1rem;max-width:520px"><label class="campo"><span>Nova senha</span><input name="s" minlength="16" required autocomplete="off"><small>Use pelo menos 16 letras. Cinco ou seis palavras soltas funcionam bem.</small></label><p class="erro" role="alert"></p><div><button class="btn">Trocar e publicar</button></div><p class="sub">A senha nova vale daqui para a frente. As versões antigas continuam no histórico do GitHub e abrem com a senha antiga.</p></form></section>
   <section class="bloco"><header><h2>Cópia de segurança</h2></header><p style="margin-bottom:1rem">O arquivo sai sem senha, com o faturamento. Guarde em lugar reservado.</p><button class="btn" data-baixar>Baixar cópia dos dados</button></section>`;
@@ -260,7 +285,7 @@ const dlg = $('#dlg');
 let editando = null;
 function abrir(col, id) {
   const e = ESQ[col], novo = !id;
-  const x = novo ? Object.fromEntries(e.campos.map(([k, , o = {}]) => [k, o.tipo === 'sel' ? o.op[0] : o.tipo === 'number' ? null : ''])) : S.dados[col].find((i) => i.id === id);
+  const x = novo ? Object.fromEntries(e.campos.map(([k, , o = {}]) => [k, o.tipo === 'sel' ? o.op[0] : o.tipo === 'number' ? null : ''])) : lista(col).find((i) => i.id === id);
   if (!x) return;
   if (novo && col === 'conteudos') { x.semana = S.dados.conteudos.map((c) => c.semana).sort().find((s) => Number(s.slice(5, 7)) - 1 === S.mes) || semanaAtual(); }
   editando = { col, id };
@@ -290,6 +315,11 @@ dlg.addEventListener('submit', (ev) => {
   }
   if (col === 'conteudos') { const d = deIso(v.semana).getDay(); v.semana = maisDias(v.semana, d === 0 ? -6 : 1 - d); }
   if (v.inicio && v.fim && v.fim < v.inicio) return falha('fim', 'O fim precisa ser depois do início.');
+  if (id && S.equipe && (col === 'tarefas' || col === 'conteudos')) {
+    const antes = lista(col).find((i) => i.id === id), m = {};
+    for (const k of ['status', 'obs']) { if ((antes[k] || '') !== v[k]) m[k] = v[k]; delete v[k]; }
+    if (Object.keys(m).length) S.equipe.anotar(id, m, S.nome);
+  }
   if (id) Object.assign(S.dados[col].find((i) => i.id === id), v);
   else S.dados[col].push({ id: crypto.randomUUID().slice(0, 8), ...v });
   dlg.close(); redesenhar();
@@ -320,6 +350,35 @@ async function publicar(senhaNova) {
   S.salvando = false; redesenhar();
   return ok;
 }
+function criarEquipe(eq) {
+  return new Equipe(eq, (m) => {
+    const ativo = document.activeElement, k = ativo?.dataset?.lanca;
+    if (m === 'Salvo' && !dlg.open && !/^(INPUT|TEXTAREA)$/.test(ativo?.tagName)) {
+      redesenhar(); // atualiza contagens e quem mexeu
+      if (k) $(`[data-lanca="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+    }
+    const e = $('#estado'); if (e) e.textContent = m;
+  });
+}
+async function ligarEquipe() {
+  const eq = S.dados.equipe;
+  if (!eq) { S.equipe = null; return; }
+  if (S.equipe?.token === eq.token) return;
+  const nova = criarEquipe(eq);
+  try { await nova.carregar(); S.equipe = nova; } catch (e) {
+    S.equipe = null;
+    aviso(e.status === 0 ? e.message : 'Não foi possível carregar o preenchimento da equipe. O token da equipe pode ter vencido; avise quem administra o painel.', true);
+  }
+}
+/* busca o que os colegas mudaram, sem atrapalhar quem está digitando */
+async function sincronizar() {
+  const eq = S.equipe;
+  if (!eq || document.hidden || eq.pendente || S.salvando) return;
+  try { if (!(await eq.carregar())) return; } catch { return; }
+  if (S.equipe === eq && !eq.pendente && !dlg.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) redesenhar();
+}
+setInterval(sincronizar, 45000);
+addEventListener('focus', sincronizar);
 async function entrarAdmin(token) {
   const pode = await gh.podeGravar(token);
   if (!pode) throw new gh.ErroGitHub(403, 'Este token não tem permissão para gravar neste repositório.');
@@ -327,6 +386,7 @@ async function entrarAdmin(token) {
   let dados;
   try { dados = atualizar(await decifrar(pacote, S.senha)); } catch { throw new Error('A senha da equipe mudou. Saia do painel e entre com a senha nova.'); }
   S.admin = { token, sha }; S.dados = dados; S.original = JSON.stringify(dados);
+  await ligarEquipe();
 }
 
 /* ---------- eventos ---------- */
@@ -338,7 +398,13 @@ document.addEventListener('click', async (ev) => {
   else if (d.ed) { const [c, id] = d.ed.split(':'); abrir(c, id); }
   else if (d.novo) abrir(d.novo);
   else if (d.aba) { S.aba = d.aba; S.busca = ''; redesenhar(); }
-  else if ('fechar' in d) dlg.close();
+  else if ('desligar' in d) {
+    if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Desligar mesmo?'; return; }
+    if (S.equipe?.pendente) return aviso('Espere terminar de salvar e tente de novo.', true);
+    for (const col of ['tarefas', 'conteudos']) S.dados[col] = lista(col).map(({ por, em, ...x }) => x);
+    delete S.dados.equipe; S.equipe = null;
+    if (await publicar()) aviso('Desligado. O que a equipe preencheu ficou no plano.');
+  } else if ('fechar' in d) dlg.close();
   else if ('excluir' in d) {
     if (b.dataset.certeza) { const { col, id } = editando; S.dados[col] = S.dados[col].filter((i) => i.id !== id); dlg.close(); redesenhar(); } else { b.dataset.certeza = 1; b.textContent = 'Excluir mesmo?'; }
   } else if ('publicar' in d) publicar();
@@ -347,17 +413,19 @@ document.addEventListener('click', async (ev) => {
     S.dados = JSON.parse(S.original); redesenhar();
     try { await entrarAdmin(S.admin.token); redesenhar(); } catch (e) { aviso(e.message, true); }
   } else if ('baixar' in d) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.dados, null, 1)], { type: 'application/json' })); a.download = `painel-2027-${hoje()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...S.dados, equipe: undefined, tarefas: lista('tarefas'), conteudos: lista('conteudos') }, null, 1)], { type: 'application/json' })); a.download = `painel-2027-${hoje()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   } else if ('sair' in d) {
     if (sujo()) return aviso('Publique ou descarte as alterações antes de sair.', true);
+    if (S.equipe?.pendente) return aviso('Espere terminar de salvar antes de sair.', true);
     for (const g of [sessionStorage, localStorage]) { g.removeItem('painel27.token'); if (!S.admin) g.removeItem('painel27.senha'); }
-    if (S.admin) { S.admin = null; redesenhar(); } else { S.dados = null; S.senha = ''; porta(); }
+    if (S.admin) { S.admin = null; redesenhar(); } else { S.dados = null; S.equipe = null; S.senha = ''; porta(); }
   }
 });
 document.addEventListener('change', (ev) => {
   const d = ev.target.dataset, v = ev.target.value;
   const n = () => { const x = numero(v); if (Number.isNaN(x)) { aviso('Use só números, como 53.302,50.', true); redesenhar(); } return x; };
-  if (d.lanca?.startsWith('status:')) { S.dados.tarefas.find((t) => t.id === d.lanca.slice(7)).status = v; redesenhar(); }
+  if (d.lanca?.endsWith(':status')) lancar(d.lanca, v);
+  else if ('nome' in d) { S.nome = v.trim(); localStorage.setItem('painel27.nome', S.nome); }
   else if (d.f) { S.filtro[d.f] = v; redesenhar(); }
   else if (d.t) { S[d.t] = v; redesenhar(); }
   else if (d.fechado) { S.dados.historico[d.fechado].estimativa = !ev.target.checked; atualizaBarra(); }
@@ -375,10 +443,10 @@ document.addEventListener('change', (ev) => {
 function atualizaBarra() { $('.salvar')?.remove(); $('#app').insertAdjacentHTML('beforeend', barraSalvar()); }
 document.addEventListener('input', (ev) => {
   const lan = ev.target.dataset.lanca;
-  if (lan?.startsWith('obs:')) { S.dados.tarefas.find((t) => t.id === lan.slice(4)).obs = ev.target.value; atualizaBarra(); return; }
+  if (lan?.endsWith(':obs')) { lancar(lan, ev.target.value); return; }
   if (!('busca' in ev.target.dataset)) return;
   S.busca = ev.target.value; const q = S.busca.toLowerCase();
-  $('#res-lista').innerHTML = itensLista(S.aba, S.dados[S.aba].filter((x) => !q || JSON.stringify(Object.values(x)).toLowerCase().includes(q)));
+  $('#res-lista').innerHTML = itensLista(S.aba, lista(S.aba).filter((x) => !q || JSON.stringify(Object.values(x)).toLowerCase().includes(q)));
 });
 document.addEventListener('submit', async (ev) => {
   const f = ev.target; if (f === $('form', dlg)) return;
@@ -393,10 +461,21 @@ document.addEventListener('submit', async (ev) => {
     } else if (f.id === 'f-token') {
       const t = f.elements.token.value.trim(), g = f.elements.lembrar.checked ? localStorage : sessionStorage;
       await entrarAdmin(t); g.setItem('painel27.token', t); desenhar();
+    } else if (f.id === 'f-equipe') {
+      const t = f.elements.token.value.trim();
+      if (t === S.admin.token) throw new Error('Este é o seu token de administrador. Crie um só para a equipe.');
+      if (!(await gh.repositorio(t, gh.EQUIPE)).private) throw new Error(`O repositório ${CONFIG.equipe.repositorio} está público. Mude para privado e tente de novo.`);
+      const eq = { token: t, chave: S.dados.equipe?.chave || crypto.randomUUID() + crypto.randomUUID() };
+      const novo = criarEquipe(eq);
+      await novo.carregar();
+      // grava de verdade para provar que o token tem permissão
+      novo.sha = await gh.gravar(t, await cifrar({ itens: novo.itens }, eq.chave), novo.sha, 'Libera o preenchimento da equipe', gh.EQUIPE);
+      S.dados.equipe = eq; S.equipe = novo;
+      if (await publicar()) aviso('Liberado. Em cerca de um minuto, a equipe já pode preencher só com a senha.');
     } else if (f.id === 'f-senha') {
       const s = normalizar(f.elements.s.value);
       if (s.length < 16) throw new Error('Use pelo menos 16 letras.');
-      if (await publicar(s)) aviso('Senha trocada. Avise a equipe da senha nova.');
+      if (await publicar(s)) aviso(S.dados.equipe ? 'Senha trocada. Para bloquear quem tinha a antiga, troque também o token em “Acesso da equipe”.' : 'Senha trocada. Avise a equipe da senha nova.');
     }
   } catch (e) { er.textContent = e.message === 'senha' ? 'Senha incorreta. Confira com quem administra o painel.' : e.message; }
   b.disabled = false;
@@ -406,7 +485,7 @@ function mostraTip(el, x, y) { tip.textContent = el.dataset.tip; tip.hidden = fa
 document.addEventListener('pointermove', (ev) => { const e = ev.target.closest?.('[data-tip]'); if (e) mostraTip(e, ev.clientX, ev.clientY); else tip.hidden = true; });
 document.addEventListener('focusin', (ev) => { const e = ev.target.closest?.('[data-tip]'); if (e) { const r = e.getBoundingClientRect(); mostraTip(e, r.left, r.top); } else tip.hidden = true; });
 addEventListener('hashchange', () => { desenhar(); scrollTo(0, 0); $('main')?.focus({ preventScroll: true }); });
-addEventListener('beforeunload', (ev) => { if (S.dados && sujo()) ev.preventDefault(); });
+addEventListener('beforeunload', (ev) => { if (S.dados && (sujo() || S.equipe?.pendente)) ev.preventDefault(); });
 
 /* ---------- entrada ---------- */
 const CORES = ['#fff', '#7a4fb3', '#b592d9', '#2b7fd0', '#ef7d1e', '#2f9a55', '#f3c623', '#b592d9', '#f3c623', '#e8699f', '#1d5fae', '#cf2431'];
@@ -418,6 +497,7 @@ async function abrirPainel(senha) {
   let pac;
   try { const r = await fetch(`data/plano.enc.json?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw 0; pac = await r.json(); } catch { throw new Error('Não foi possível carregar os dados. Confira a internet e recarregue a página.'); }
   S.dados = atualizar(await decifrar(pac, senha)); S.senha = normalizar(senha); S.mes = mesAtual();
+  await ligarEquipe();
 }
 (async () => {
   if (!globalThis.crypto?.subtle) { $('#app').innerHTML = '<p class="carregando">Abra o painel pelo endereço que começa com https://</p>'; return; }

@@ -4,4 +4,6 @@ export const CONFIG = {
   repositorio: 'planejamento-2027',
   ramo: 'main',
   arquivo: 'data/plano.enc.json',
+  // Repositório privado só com a situação e as observações que a equipe preenche.
+  equipe: { repositorio: 'planejamento-2027-equipe', arquivo: 'progresso.enc.json' },
 };

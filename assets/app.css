@@ -96,6 +96,11 @@ main:focus{outline:0}
 .obs{grid-column:1/-1;font-size:.9375rem;white-space:pre-line;overflow-wrap:anywhere;padding-left:.75rem;border-left:2px solid var(--linha)}
 .lista .lanca{grid-column:1/-1;display:grid;grid-template-columns:210px minmax(0,1fr);gap:.75rem;margin-top:.4rem}
 .lanca textarea{min-height:42px;height:42px;field-sizing:content}
+.quem{grid-column:1/-1;font-size:.8125rem;color:var(--tinta2)}
+.post .lanca{display:grid;gap:.4rem}.post .lanca select{padding-inline:.4rem}
+#estado{position:fixed;left:1rem;bottom:1rem;z-index:9;max-width:calc(100vw - 2rem);padding:.45rem .9rem;border-radius:8px;background:var(--tinta);color:#fff;font-size:.9375rem;font-weight:600}
+body:has(.salvar) #estado{bottom:5.5rem}
+#estado:empty{display:none}
 /* listas */
 .lista{list-style:none;display:grid}
 .lista li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .75rem;padding:.7rem 0;border-top:1px solid var(--linha2);align-items:center}
@@ -113,7 +118,7 @@ main:focus{outline:0}
 
 /* conteúdo */
 .filtros{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}
-.filtros .campo{flex:0 1 200px}
+.filtros .campo{flex:0 1 200px}.filtros .campo:has([data-nome]){flex:1 1 220px;max-width:320px}
 .semana{display:grid;grid-template-columns:92px repeat(4,minmax(0,1fr));border-top:1px solid var(--linha2)}
 .semana:first-of-type{border-top:0}
 .semana>.dia{padding:.9rem .5rem .9rem 0;font-weight:700}
